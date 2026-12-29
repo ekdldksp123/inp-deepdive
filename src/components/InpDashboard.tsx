@@ -32,8 +32,8 @@ export default function InpDashboard() {
       </div>
 
       <div className="metric-help">{mode === 'webvitals'
-        ? '페이지 INP는 방문 중 여러 상호작용을 반영합니다. 매 클릭마다 바뀌지는 않습니다. 개별 이벤트는 PerformanceObserver에서 확인하세요.'
-        : '개별 이벤트의 지연 시간입니다. 한 번의 클릭에 여러 이벤트가 포함될 수 있습니다.'} 표시를 지워도 페이지 측정은 계속됩니다.</div>
+        ? '페이지 INP에는 앞선 느린 클릭 값이 남을 수 있습니다. BEFORE와 AFTER의 클릭 지연은 PerformanceObserver 탭에서 비교하세요.'
+        : '실행 버튼을 누른 뒤 아래 기록에서 click 행을 비교하세요. 짧은 이벤트는 기록되지 않을 수 있습니다.'} 표시를 지워도 페이지 측정은 계속됩니다.</div>
       {mode === 'webvitals' ? (
         <WebVitalsPanel resetSignal={resetSignal} />
       ) : (

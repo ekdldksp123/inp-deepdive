@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useState } from 'react';
 import SideBySide from '../components/SideBySide';
 import CodeBlock from '../components/CodeBlock';
@@ -22,7 +23,9 @@ function Demo({ kind, total, locked, lock }: { total: number; locked: boolean; l
 
     for (let i = 0; i < total; i++) {
       busyWait(PER_ITEM_MS);
-      setProgress(i + 1);
+      // yield와 React의 DOM 반영은 별개다. 페인트 시점은 브라우저가 정한다.
+      if (kind === 'macro') flushSync(() => setProgress(i + 1));
+      else setProgress(i + 1);
       if (kind === 'micro') {
         // ❌ 마이크로태스크 — 같은 매크로태스크 안에서만 비워짐
         await Promise.resolve();
@@ -40,7 +43,7 @@ function Demo({ kind, total, locked, lock }: { total: number; locked: boolean; l
   return (
     <>
       <div className="counter-row">
-        <button onClick={start} disabled={locked}>
+        <button data-experiment={kind === 'macro' ? 'B AFTER' : 'B BEFORE'} onClick={start} disabled={locked}>
           {running ? `처리 중 ${progress}/${total}` : `${total}개 처리 시작`}
         </button>
         <button className="ghost" onClick={() => setCount((c) => c + 1)}>
@@ -94,6 +97,7 @@ for (const it of items) {
 import { yieldToMain } from './lib/yield'; // scheduler.yield 폴리필
 for (const it of items) {
   busyWait(10);
+  flushSync(() => setProgress(n => n + 1)); // 진행 표시를 DOM에 반영
   await yieldToMain();      // 매크로태스크 경계
 }`}</CodeBlock>
     </>

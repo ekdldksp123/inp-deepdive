@@ -48,7 +48,7 @@ export default function PerfObserverPanel({ resetSignal }: { resetSignal: number
           target: ee.target ? describeTarget(ee.target as Element) : undefined,
         };
       });
-      setEvents((cur) => [...next, ...cur].slice(0, 8));
+      setEvents((cur) => [...next.reverse(), ...cur].slice(0, 8));
     });
 
     try {
@@ -150,6 +150,8 @@ export default function PerfObserverPanel({ resetSignal }: { resetSignal: number
 }
 
 function describeTarget(el: Element): string {
+  const experiment = el.closest('[data-experiment]')?.getAttribute('data-experiment');
+  if (experiment) return experiment;
   const id = el.id ? `#${el.id}` : '';
   const cls = el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : '';
   return `${el.tagName.toLowerCase()}${id}${cls}`;
