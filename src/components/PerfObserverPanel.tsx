@@ -26,10 +26,12 @@ function rating(ms: number): 'good' | 'warn' | 'bad' {
  * - 'long-animation-frame' 엔트리: 메인 스레드 점유 프레임
  */
 export default function PerfObserverPanel({ resetSignal }: { resetSignal: number }) {
+  const [clicks, setClicks] = useState<Record<string, number>>({});
   const [events, setEvents] = useState<EventEntry[]>([]);
   const [loafs, setLoafs] = useState<LoafEntry[]>([]);
 
   useEffect(() => {
+    setClicks({});
     setEvents([]);
     setLoafs([]);
   }, [resetSignal]);
@@ -48,6 +50,14 @@ export default function PerfObserverPanel({ resetSignal }: { resetSignal: number
           target: ee.target ? describeTarget(ee.target as Element) : undefined,
         };
       });
+      // Keep both sides even when pointer events evict a click from the raw log.
+      const measured: Record<string, number> = {};
+      for (const { name, target, duration } of next) {
+        if (name === 'click' && target && /^[BD] (BEFORE|AFTER)$/.test(target)) {
+          measured[target] = Math.round(duration);
+        }
+      }
+      if (Object.keys(measured).length) setClicks(prev => ({ ...prev, ...measured }));
       setEvents((cur) => [...next.reverse(), ...cur].slice(0, 8));
     });
 
@@ -97,6 +107,18 @@ export default function PerfObserverPanel({ resetSignal }: { resetSignal: number
 
   return (
     <>
+      {['B', 'D'].map(key => {
+        const before = clicks[key + ' BEFORE'];
+        const after = clicks[key + ' AFTER'];
+        if (before == null && after == null) return null;
+        return (
+          <div key={key} style={{ marginBottom: 6, fontVariantNumeric: 'tabular-nums' }}>
+            <strong>{key} · 마지막으로 기록된 click</strong>
+            {'　'}BEFORE {before == null ? '—' : before + 'ms'}
+            {'　'}AFTER {after == null ? '—' : after + 'ms'}
+          </div>
+        );
+      })}
       <div className="metrics">
         <div className="metric">
           <div className="label">Latest event</div>
@@ -106,7 +128,7 @@ export default function PerfObserverPanel({ resetSignal }: { resetSignal: number
           <div className="sub">{latest?.name ?? '클릭해 보세요'}</div>
         </div>
         <div className="metric">
-          <div className="label">Worst event (this page)</div>
+          <div className="label">최근 8개 중 최댓값</div>
           <div className={`value ${worst ? rating(worst) : ''}`}>
             {worst ? `${Math.round(worst)}ms` : '—'}
           </div>
