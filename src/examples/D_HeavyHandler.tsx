@@ -4,105 +4,68 @@ import CodeBlock from '../components/CodeBlock';
 import { largeJsonRoundtrip } from '../lib/workload';
 import { yieldToMain } from '../lib/yield';
 
-/**
- * 예제 D — 무거운 핸들러: 동기 처리 vs 스피너 + 양보
- *
- * BEFORE: 클릭 → 무거운 동기 작업 → 결과 표시. INP 전체가 작업 시간만큼 길어짐.
- * AFTER:  클릭 → 즉시 스피너 페인트 → 양보 → 작업 → 결과. INP는 첫 페인트까지로 짧아짐.
- */
-
-function BadDemo() {
-  const [result, setResult] = useState<string>('—');
-
-  function onClick() {
-    // 즉시 무거운 작업 시작
-    const t0 = performance.now();
-    largeJsonRoundtrip(20_000); // ~150ms 추정
-    const data = largeJsonRoundtrip(20_000);
-    const t1 = performance.now();
-    setResult(`${Math.round(t1 - t0)}ms · 항목 ${(data as unknown[]).length}`);
-  }
-
-  return (
-    <>
-      <button className="danger" onClick={onClick}>
-        무거운 작업 실행 (BEFORE)
-      </button>
-      <p className="muted" style={{ marginTop: 12 }}>결과: <strong>{result}</strong></p>
-    </>
-  );
-}
-
-function GoodDemo() {
-  const [result, setResult] = useState<string>('—');
-  const [phase, setPhase] = useState<'idle' | 'loading'>('idle');
-
-  async function onClick() {
-    setPhase('loading');           // 스피너만 우선 페인트 → INP 짧음
-    setResult('—');
-
-    // 첫 페인트 기회를 양보
-    await yieldToMain();
-
-    const t0 = performance.now();
-    largeJsonRoundtrip(20_000);
-    await yieldToMain();           // 중간 양보
-    const data = largeJsonRoundtrip(20_000);
-    const t1 = performance.now();
-
-    setResult(`${Math.round(t1 - t0)}ms · 항목 ${(data as unknown[]).length}`);
-    setPhase('idle');
-  }
-
-  return (
-    <>
-      <button className="success" onClick={onClick} disabled={phase === 'loading'}>
-        {phase === 'loading' ? '처리 중…' : '무거운 작업 실행 (AFTER)'}
-      </button>
-      <p className="muted" style={{ marginTop: 12 }}>결과: <strong>{result}</strong></p>
-    </>
-  );
-}
+const SIZE = 10000;
+type Mode = 'before' | 'after';
 
 export default function D_HeavyHandler() {
-  return (
-    <>
-      <h2>D. 무거운 핸들러: 동기 vs 스피너 + 양보</h2>
-      <p className="desc">
-        동일한 무거운 작업(큰 JSON roundtrip × 2)을 두 가지 방식으로 처리합니다.
-        BEFORE는 클릭 INP가 작업 전체 시간만큼 길어집니다. AFTER는 첫 페인트(스피너)까지
-        매우 짧고, 무거운 일은 그 뒤에 양보하면서 진행됩니다.
-      </p>
+  const [rounds, setRounds] = useState(60);
+  const [active, setActive] = useState<Mode | null>(null);
+  const [done, setDone] = useState(0);
+  const [times, setTimes] = useState<Partial<Record<Mode, number>>>({});
 
-      <div className="note">
-        하단 대시보드에서 BEFORE/AFTER 클릭 INP 차이를 확인하세요. INP의 정의는
-        "입력 → 다음 페인트"이므로 스피너라도 먼저 보여주면 수치가 크게 좋아집니다.
-      </div>
+  async function run(mode: Mode) {
+    const start = performance.now();
+    setActive(mode);
+    setDone(0);
+    try {
+      if (mode === 'after') await yieldToMain();
+      for (let i = 1; i <= rounds; i++) {
+        largeJsonRoundtrip(SIZE);
+        setDone(i);
+        if (mode === 'after' && i < rounds) await yieldToMain();
+      }
+      const elapsed = Math.round(performance.now() - start);
+      setTimes(prev => ({ ...prev, [mode]: elapsed }));
+    } finally {
+      setActive(null);
+    }
+  }
 
-      <SideBySide
-        before={<BadDemo />}
-        after={<GoodDemo />}
-        beforeNote="동기 무거운 작업 — INP 길어짐"
-        afterNote="스피너 먼저 페인트 → yield → 작업"
-      />
+  function panel(mode: Mode) {
+    const busy = active === mode;
+    const elapsed = times[mode];
+    return <>
+      <button className={mode === 'before' ? 'danger' : 'success'}
+        disabled={active !== null} onClick={() => run(mode)}>
+        {busy ? <><span aria-hidden="true" className="inp-spinner" />처리 중…</> :
+          '무거운 작업 실행 (' + mode.toUpperCase() + ')'}
+      </button>
+      <progress aria-label="JSON 진행률" value={busy ? done : elapsed == null ? 0 : rounds} max={rounds} />
+      <div role="status">{busy ? 'JSON 처리 중' : elapsed == null ? '실행 대기' :
+        '완료 · ' + rounds + '회 · 총 ' + elapsed + 'ms'}</div>
+    </>;
+  }
 
-      <CodeBlock>{`// BEFORE
-function onClick() {
-  largeJsonRoundtrip(20_000);
-  largeJsonRoundtrip(20_000);
-  setResult(...);
+  return <>
+    <h2>D. 작업이 끝나기 전에 화면이 반응할까요?</h2>
+    <p className="desc">각 버튼을 한 번씩 누르고 로딩 표시와 진행 막대가 언제 보이는지 비교하세요.
+      양쪽 모두 1만 건씩 JSON을 직렬화하고 다시 읽습니다.</p>
+    <label>반복 횟수 <select disabled={active !== null} value={rounds}
+      onChange={e => { setRounds(Number(e.target.value)); setTimes({}); }}>
+      {[10, 30, 60, 100].map(n => <option key={n} value={n}>{n}회 · 총 {n}만 건</option>)}
+    </select></label>
+    <SideBySide before={panel('before')} after={panel('after')}
+      beforeNote="동기 실행 · 작업 중에는 화면 갱신이 막힙니다"
+      afterNote="로딩 설정 → 양보 → 작업 사이에 다시 양보" />
+    <div className="note">총 소요 시간에는 양보한 시간도 포함됩니다. 양보하면 브라우저가 화면을 그릴 기회를 얻지만 즉시 그리거나 더 빨리 끝난다는 보장은 없습니다. 차이가 작으면 반복 횟수를 늘려 보세요.</div>
+    <CodeBlock>{`// 두 방식 모두 로딩 상태를 설정합니다.
+setActive(mode);
+if (mode === 'after') await yieldToMain();
+for (let i = 1; i <= rounds; i++) {
+  largeJsonRoundtrip(10000);
+  setDone(i);
+  if (mode === 'after' && i < rounds) await yieldToMain();
 }
-
-// AFTER
-async function onClick() {
-  setPhase('loading');         // 즉시 페인트 가능
-  await yieldToMain();         // 첫 페인트 기회
-  largeJsonRoundtrip(20_000);
-  await yieldToMain();         // 중간 양보
-  largeJsonRoundtrip(20_000);
-  setResult(...);
-  setPhase('idle');
-}`}</CodeBlock>
-    </>
-  );
+setActive(null);`}</CodeBlock>
+  </>;
 }

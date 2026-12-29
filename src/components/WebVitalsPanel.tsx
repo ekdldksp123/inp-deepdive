@@ -41,14 +41,14 @@ export default function WebVitalsPanel({ resetSignal }: { resetSignal: number })
     <>
       <div className="metrics">
         <div className="metric">
-          <div className="label">Latest INP</div>
+          <div className="label">페이지 INP · 현재</div>
           <div className={`value ${latest ? rating(latest.value) : ''}`}>
             {latest ? `${Math.round(latest.value)}ms` : '—'}
           </div>
           <div className="sub">{latest?.attribution.interactionTarget ?? '클릭/타이핑 해보세요'}</div>
         </div>
         <div className="metric">
-          <div className="label">Worst INP</div>
+          <div className="label">관측한 INP 최댓값</div>
           <div className={`value ${worst ? rating(worst.value) : ''}`}>
             {worst ? `${Math.round(worst.value)}ms` : '—'}
           </div>
@@ -71,7 +71,7 @@ export default function WebVitalsPanel({ resetSignal }: { resetSignal: number })
         </div>
       </div>
       <div className="events">
-        {history.length === 0 && <div className="row">아직 측정된 인터랙션이 없습니다.</div>}
+        {history.length === 0 && <div className="row">페이지 INP가 보고되면 여기에 표시됩니다.</div>}
         {history.map((e, i) => (
           <div key={`${e.ts}-${i}`} className="row">
             {new Date(e.ts).toLocaleTimeString()} — {Math.round(e.value)}ms — {e.target}
